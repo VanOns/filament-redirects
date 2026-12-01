@@ -191,7 +191,7 @@ class Redirect extends Model
             preg_match('#^https?://#i', $to) === 1 => $to,
             // mailto:, tel: and the like are no page to request
             app(UrlGenerator::class)->isValidUrl($to) => null,
-            default => RedirectHelper::getBaseUrl(true) . '/' . ltrim($to, '/'),
+            default => RedirectHelper::url($to, forChecks: true),
         };
     }
 
