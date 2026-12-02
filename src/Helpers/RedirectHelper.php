@@ -16,4 +16,9 @@ class RedirectHelper
 
         return rtrim($baseUrl, '/');
     }
+
+    public static function url(string $path, bool $forChecks = false): string
+    {
+        return self::getBaseUrl($forChecks) . '/' . ltrim($path, '/');
+    }
 }
