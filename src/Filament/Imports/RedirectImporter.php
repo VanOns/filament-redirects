@@ -8,6 +8,7 @@ use Filament\Actions\Imports\Models\Import;
 use Illuminate\Support\Number;
 use Illuminate\Validation\ValidationException;
 use VanOns\FilamentRedirects\Enums\Type;
+use VanOns\FilamentRedirects\Helpers\RedirectHelper;
 use VanOns\FilamentRedirects\Models\Redirect;
 use VanOns\FilamentRedirects\Rules\NoCircularRedirect;
 use VanOns\FilamentRedirects\Rules\NotSelfRedirect;
@@ -55,7 +56,7 @@ class RedirectImporter extends Importer
     public function beforeSave(): void
     {
         $from = $this->data['from'] ?? null;
-        $rules = ['to' => [new NotSelfRedirect($from), new NoCircularRedirect($from)]];
+        $rules = ['to' => [new NotSelfRedirect($from), new NoCircularRedirect($from, $this->scope())]];
 
         if (($this->data['type'] ?? null) === Type::Match->value) {
             $rules['from'] = [new ValidRegex()];
@@ -74,7 +75,17 @@ class RedirectImporter extends Importer
 
     public function resolveRecord(): Redirect
     {
-        return new Redirect();
+        return RedirectHelper::scopesEnabled() ? new Redirect(['scope' => $this->scope()]) : new Redirect();
+    }
+
+    /**
+     * The import runs on the queue, so ListRedirects passes the panel's scope as an option.
+     */
+    private function scope(): ?string
+    {
+        $scope = $this->options['scope'] ?? null;
+
+        return is_string($scope) ? $scope : null;
     }
 
     public static function getCompletedNotificationBody(Import $import): string

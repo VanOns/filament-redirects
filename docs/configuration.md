@@ -162,6 +162,45 @@ class AdminPanelProvider extends PanelProvider
 }
 ```
 
+## Scopes
+
+An app that serves several sites, such as a main site and a careers site, can keep their redirects apart. Scopes are
+off by default, and most apps never need them: without them all redirects work on every site and the package does not
+use the `scope` column.
+
+To turn them on, make sure the migrations have run (the `scope` column comes with `filament-redirects-migrations`).
+Then tell the package which site a request is for, in a service provider's `boot()`. Return the name of the scope, or
+`null` for the main site:
+
+```php
+use Illuminate\Http\Request;
+use VanOns\FilamentRedirects\Helpers\RedirectHelper;
+
+RedirectHelper::resolveScopeUsing(
+    fn (Request $request): ?string => $request->getHost() === 'careers.example.com' ? 'careers' : null
+);
+```
+
+The resolver runs for visitors and in the panel, so it can use anything the request tells: the host, a tenant, a site
+the app already resolved. A request only gets the redirects of its scope, and a redirect made or imported in the panel
+belongs to the scope of that panel. Register the plugin on the panel of each site that manages redirects.
+
+The panel takes the base URL of its site, for the open links and the "Paths on …" text, from the request. Set it
+yourself when the panel is not on the domain of its site, or for destination checks of relative destinations, which
+never use the request:
+
+```php
+RedirectHelper::baseUrlUsing(
+    fn (string $scope): ?string => $scope === 'careers' ? 'https://careers.example.com' : null
+);
+```
+
+Without it, the checks skip the relative destinations of a scope. The cache holds the redirects of each scope under
+its own key.
+
+A redirect created in code, such as in a seeder, gets no scope by itself. Pass `scope` yourself, and query with
+`Redirect::query()->forScope('careers')`.
+
 ## Using a different base URL
 
 If you want to use the package to manage redirects for a different application, you will need to set the base URL for

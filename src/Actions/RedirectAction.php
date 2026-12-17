@@ -13,6 +13,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use VanOns\FilamentRedirects\Enums\Keys;
 use VanOns\FilamentRedirects\Enums\Type;
+use VanOns\FilamentRedirects\Helpers\RedirectHelper;
 use VanOns\FilamentRedirects\Models\Redirect;
 
 class RedirectAction
@@ -20,6 +21,7 @@ class RedirectAction
     public string $path;
     public array $headers = [];
     public Request $request;
+    public ?string $scope;
 
     public function __construct(
         ?string $path = null,
@@ -29,6 +31,7 @@ class RedirectAction
         $this->path = $path ?? request()->path();
         $this->headers = $headers ?? request()->headers->all();
         $this->request = $request ?? request();
+        $this->scope = RedirectHelper::currentScope($this->request);
     }
 
     /**
@@ -111,6 +114,7 @@ class RedirectAction
     {
         return Redirect::query()
             ->active()
+            ->forScope($this->scope)
             ->where('type', Type::Static)
             ->where('from', $this->path)
             ->get();
@@ -126,6 +130,7 @@ class RedirectAction
         $query = function () {
             return Redirect::query()
                 ->active()
+                ->forScope($this->scope)
                 ->where('type', '!=', Type::Static)
                 ->orderBy('priority')
                 ->get();
@@ -133,7 +138,7 @@ class RedirectAction
 
         if (config('filament-redirects.cache.enabled', false)) {
             return Cache::remember(
-                key: Keys::Cache->value,
+                key: Keys::cacheFor($this->scope),
                 ttl: config('filament-redirects.cache.ttl', 60),
                 callback: $query
             );

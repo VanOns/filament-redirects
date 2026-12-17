@@ -19,6 +19,7 @@ use VanOns\FilamentRedirects\Helpers\RedirectHelper;
 
 /**
  * @property int $id
+ * @property string|null $scope
  * @property string $from
  * @property string|null $to
  * @property int $status_code
@@ -86,6 +87,23 @@ class Redirect extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('active', '=', true);
+    }
+
+    /**
+     * Does nothing when scopes are off.
+     *
+     * @param Builder<Redirect> $query
+     * @return Builder<Redirect>
+     */
+    public function scopeForScope(Builder $query, ?string $scope): Builder
+    {
+        if (!RedirectHelper::scopesEnabled()) {
+            return $query;
+        }
+
+        $column = $query->qualifyColumn('scope');
+
+        return $scope === null ? $query->whereNull($column) : $query->where($column, $scope);
     }
 
     /**
@@ -176,7 +194,8 @@ class Redirect extends Model
     }
 
     /**
-     * The URL a destination check requests, or null when the destination depends on the visited URL.
+     * The URL a destination check requests, or null when the destination depends on the visited URL or the base URL
+     * of its scope is unknown.
      */
     public function checkableDestination(): ?string
     {
@@ -191,7 +210,8 @@ class Redirect extends Model
             preg_match('#^https?://#i', $to) === 1 => $to,
             // mailto:, tel: and the like are no page to request
             app(UrlGenerator::class)->isValidUrl($to) => null,
-            default => RedirectHelper::url($to, forChecks: true),
+            $this->scope !== null && RedirectHelper::scopeBaseUrl($this->scope, forChecks: true) === null => null,
+            default => RedirectHelper::url($to, forChecks: true, scope: $this->scope),
         };
     }
 
@@ -247,6 +267,18 @@ class Redirect extends Model
         return $url . (str_contains($url, '?') ? '&' : '?') . $query . $fragment;
     }
 
+    /**
+     * Also forgets the scope the redirect moved away from.
+     */
+    public function forgetCache(): void
+    {
+        $scopes = array_unique([$this->scope, $this->getOriginal('scope')]);
+
+        foreach ($scopes as $scope) {
+            Cache::forget(Keys::cacheFor($scope));
+        }
+    }
+
     protected static function booted(): void
     {
         static::creating(function (Redirect $redirect) {
@@ -255,8 +287,8 @@ class Redirect extends Model
             }
         });
 
-        static::created(function () {
-            Cache::forget(Keys::Cache->value);
+        static::created(function (Redirect $redirect) {
+            $redirect->forgetCache();
         });
 
         static::updating(function (Redirect $redirect) {
@@ -272,15 +304,15 @@ class Redirect extends Model
                 return;
             }
 
-            Cache::forget(Keys::Cache->value);
+            $redirect->forgetCache();
         });
 
-        static::deleted(function () {
-            Cache::forget(Keys::Cache->value);
+        static::deleted(function (Redirect $redirect) {
+            $redirect->forgetCache();
         });
 
-        static::restored(function () {
-            Cache::forget(Keys::Cache->value);
+        static::restored(function (Redirect $redirect) {
+            $redirect->forgetCache();
         });
     }
 }

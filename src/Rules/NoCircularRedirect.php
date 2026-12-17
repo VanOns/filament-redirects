@@ -10,7 +10,7 @@ readonly class NoCircularRedirect implements ValidationRule
 {
     private const MAX_HOPS = 10;
 
-    public function __construct(private ?string $from)
+    public function __construct(private ?string $from, private ?string $scope = null)
     {
     }
 
@@ -22,6 +22,7 @@ readonly class NoCircularRedirect implements ValidationRule
 
         $redirects = Redirect::query()
             ->active()
+            ->forScope($this->scope)
             ->orderBy('priority')
             ->get();
 

@@ -16,7 +16,7 @@ class OpenAction extends Action
     {
         parent::setUp();
 
-        $this->url(fn (?string $state) => RedirectHelper::url($state ?? ''), true)
+        $this->url(fn (?string $state) => RedirectHelper::url($state ?? '', scope: RedirectHelper::currentScope()), true)
             ->icon('heroicon-o-arrow-top-right-on-square')
             ->tooltip(__('filament-redirects::general.open'));
     }
