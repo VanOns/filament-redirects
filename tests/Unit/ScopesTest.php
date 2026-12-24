@@ -2,6 +2,7 @@
 
 use Filament\Actions\Imports\Models\Import;
 use Filament\FilamentServiceProvider;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Livewire\LivewireServiceProvider;
@@ -22,6 +23,7 @@ beforeEach(function () {
 afterEach(function () {
     RedirectHelper::resolveScopeUsing(null);
     RedirectHelper::baseUrlUsing(null);
+    Model::shouldBeStrict(false);
 });
 
 function scopedRedirect(array $attributes): Redirect
@@ -190,4 +192,28 @@ it('works without the scope column when scopes are off', function () {
     expect(redirectOn('careers.test', 'old'))->toEndWith('/other')
         ->and(redirectOn('careers.test', 'main-page'))->toEndWith('/replaced-page')
         ->and(redirectOn('main.test', 'imported'))->toEndWith('/new-page');
+});
+
+it('never reads the missing scope column when scopes are off', function () {
+    RedirectHelper::resolveScopeUsing(null);
+    (require __DIR__ . '/../../database/migrations/2026_12_17_000000_add_scope_to_redirects_table.php')->down();
+    Model::shouldBeStrict();
+    scopedRedirect(['from' => 'old', 'to' => 'new']);
+
+    // a new model may miss an attribute, only one from the database throws
+    Redirect::sole()->update(['to' => 'other']);
+
+    expect(Redirect::sole()->checkableDestination())->toBe('https://main.test/other')
+        ->and(Redirect::sole()->delete())->toBeTrue();
+});
+
+it('ignores the scope of a redirect when scopes are off', function () {
+    RedirectHelper::resolveScopeUsing(null);
+    $redirect = scopedRedirect(['from' => 'old', 'to' => 'new', 'scope' => 'careers']);
+    Cache::put(Keys::cacheFor(null), 'every redirect');
+
+    $redirect->update(['to' => 'other']);
+
+    expect(Cache::has(Keys::cacheFor(null)))->toBeFalse()
+        ->and($redirect->checkableDestination())->toBe('https://main.test/other');
 });

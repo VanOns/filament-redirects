@@ -241,7 +241,7 @@ class RedirectResource extends Resource
                     ->icon('heroicon-o-arrow-top-right-on-square')
                     ->color('gray')
                     ->iconButton()
-                    ->url(fn (Redirect $record) => RedirectHelper::url($record->from, scope: $record->scope), true)
+                    ->url(fn (Redirect $record) => RedirectHelper::url($record->from, scope: RedirectHelper::currentScope()), true)
                     ->visible(fn (Redirect $record) => $record->type === Type::Static),
                 EditAction::make()
                     ->iconButton(),

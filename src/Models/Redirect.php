@@ -204,14 +204,17 @@ class Redirect extends Model
         $dependsOnVisitedUrl = $this->type === Type::Replace
             || ($this->type === Type::Match && preg_match(self::GROUP_REFERENCE, $to) === 1);
 
+        // while scopes are off, the app may not have the column
+        $scope = RedirectHelper::scopesEnabled() ? $this->scope : null;
+
         return match (true) {
             $dependsOnVisitedUrl => null,
             str_starts_with($to, '//') => 'https:' . $to,
             preg_match('#^https?://#i', $to) === 1 => $to,
             // mailto:, tel: and the like are no page to request
             app(UrlGenerator::class)->isValidUrl($to) => null,
-            $this->scope !== null && RedirectHelper::scopeBaseUrl($this->scope, forChecks: true) === null => null,
-            default => RedirectHelper::url($to, forChecks: true, scope: $this->scope),
+            $scope !== null && RedirectHelper::scopeBaseUrl($scope, forChecks: true) === null => null,
+            default => RedirectHelper::url($to, forChecks: true, scope: $scope),
         };
     }
 
@@ -272,7 +275,7 @@ class Redirect extends Model
      */
     public function forgetCache(): void
     {
-        $scopes = array_unique([$this->scope, $this->getOriginal('scope')]);
+        $scopes = RedirectHelper::scopesEnabled() ? array_unique([$this->scope, $this->getOriginal('scope')]) : [null];
 
         foreach ($scopes as $scope) {
             Cache::forget(Keys::cacheFor($scope));
