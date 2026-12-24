@@ -21,6 +21,19 @@ The publish tags lost their `vanons-` prefix, and the translations tag is now ca
 
 The old tags keep working until v3.
 
+Redirects can now be kept apart per site with [scopes](docs/configuration.md#scopes). They are off by default. A new
+migration adds the nullable `scope` column they use. Publish and run it:
+
+```bash
+php artisan vendor:publish --tag=filament-redirects-migrations
+php artisan migrate
+```
+
+Until the app turns scopes on, the package does not use the column, so an app that skips the migration keeps working.
+
+`RedirectHelper::getBaseUrl()` and `RedirectHelper::url()` take an optional `$scope`, and `NoCircularRedirect` takes
+an optional second argument with the scope to follow. Without them they work as before.
+
 ## v2.5.0
 
 Redirects can now have their destination checked. A new migration adds the columns for the result. Publish and run it:

@@ -5,6 +5,8 @@ description: Use when the user wants to create, query, or manage filament-redire
 
 # Filament Redirects: programmatic integration
 
+For separate redirects per site or domain (the optional `scope` column), load the `filament-redirects-scopes` skill.
+
 ## When to use this skill
 
 Load this skill when the user is doing one of:
@@ -68,6 +70,7 @@ Redirect::create([
     'include_query' => true,
     'active' => true,
     // 'priority' => null → auto-assigned to max+1
+    // 'scope' => 'careers' → only with scopes on (see filament-redirects-scopes); null is the main site
 ]);
 ```
 
@@ -80,7 +83,7 @@ Redirect::insert([
 ]);
 
 // insert() bypasses model events → manually invalidate the cache:
-\Illuminate\Support\Facades\Cache::forget(\VanOns\FilamentRedirects\Enums\Keys::Cache->value);
+\Illuminate\Support\Facades\Cache::forget(\VanOns\FilamentRedirects\Enums\Keys::cacheFor(null)); // or the scope you inserted into
 ```
 
 ## Manual invocation (no middleware)
@@ -125,13 +128,14 @@ Apply both validation rules to the `to` field, passing the current `from`:
 ```php
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
+use VanOns\FilamentRedirects\Helpers\RedirectHelper;
 use VanOns\FilamentRedirects\Rules\NoCircularRedirect;
 use VanOns\FilamentRedirects\Rules\NotSelfRedirect;
 
 TextInput::make('from')->reactive()->required(),
 TextInput::make('to')
     ->rule(fn (Get $get) => new NotSelfRedirect($get('from')))
-    ->rule(fn (Get $get) => new NoCircularRedirect($get('from')))
+    ->rule(fn (Get $get) => new NoCircularRedirect($get('from'), RedirectHelper::currentScope()))
     ->required(),
 ```
 
@@ -179,13 +183,14 @@ Disabled by default. Enable in `config/filament-redirects.php`:
 ],
 ```
 
-`RedirectAction` looks a static redirect up by its path (indexed on `type, from`), so only the `match` and `replace` redirects are loaded per request. When enabled, those are read through `Cache::remember(Keys::Cache->value, ttl, ...)`; static redirects always come from the database. The `Redirect` model auto-invalidates on `created/updated/deleted/restored`. Manual invalidation:
+`RedirectAction` looks a static redirect up by its path (indexed on `type, from`), so only the `match` and `replace` redirects are loaded per request. When enabled, those are read through `Cache::remember(Keys::cacheFor($scope), ttl, ...)`, one key per scope; static redirects always come from the database. The `Redirect` model auto-invalidates on `created/updated/deleted/restored`. Manual invalidation:
 
 ```php
 use Illuminate\Support\Facades\Cache;
 use VanOns\FilamentRedirects\Enums\Keys;
 
-Cache::forget(Keys::Cache->value); // 'redirector-models'
+Cache::forget(Keys::cacheFor(null)); // 'redirector-models', the redirects without a scope
+Cache::forget(Keys::cacheFor('careers')); // 'redirector-models:careers'
 ```
 
 You **must** invalidate manually after writing `match` or `replace` redirects through `DB::table('redirects')->...` or `Redirect::insert(...)` — those bypass model events.

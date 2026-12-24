@@ -106,6 +106,7 @@ class RedirectResource extends Resource
 
         $broken = Redirect::query()
             ->active()
+            ->forScope(RedirectHelper::currentScope())
             ->where('destination_health', DestinationHealth::Broken)
             ->count();
 
@@ -240,7 +241,7 @@ class RedirectResource extends Resource
                     ->icon('heroicon-o-arrow-top-right-on-square')
                     ->color('gray')
                     ->iconButton()
-                    ->url(fn (Redirect $record) => RedirectHelper::url($record->from), true)
+                    ->url(fn (Redirect $record) => RedirectHelper::url($record->from, scope: RedirectHelper::currentScope()), true)
                     ->visible(fn (Redirect $record) => $record->type === Type::Static),
                 EditAction::make()
                     ->iconButton(),
@@ -302,7 +303,7 @@ class RedirectResource extends Resource
      */
     public static function displayUrl(string $url): string
     {
-        $baseUrl = RedirectHelper::getBaseUrl();
+        $baseUrl = RedirectHelper::getBaseUrl(scope: RedirectHelper::currentScope());
 
         if ($baseUrl !== '' && ($url === $baseUrl || Str::startsWith($url, $baseUrl . '/'))) {
             $url = Str::after($url, $baseUrl);
@@ -323,7 +324,7 @@ class RedirectResource extends Resource
         $toPath = fn (?string $state, Get $get): ?string => self::typeOf($get) !== Type::Replace && !self::isUrl($state) ? self::withoutSlashes($state, trailing: false) : $state;
 
         return Section::make(__('filament-redirects::general.redirect_details'))
-            ->description(__('filament-redirects::general.paths_on', ['host' => parse_url(RedirectHelper::getBaseUrl(), PHP_URL_HOST)]))
+            ->description(__('filament-redirects::general.paths_on', ['host' => parse_url(RedirectHelper::getBaseUrl(scope: RedirectHelper::currentScope()), PHP_URL_HOST)]))
             ->icon('heroicon-o-arrows-right-left')
             ->schema([
                 ToggleButtons::make('type')
@@ -357,7 +358,7 @@ class RedirectResource extends Resource
                     ->helperText(fn (Get $get) => self::helperText('filament-redirects::general.to_help.'.self::typeOf($get)->value))
                     ->reactive()
                     ->rule(fn (Get $get) => new NotSelfRedirect($get('from')))
-                    ->rule(fn (Get $get) => new NoCircularRedirect($get('from')))
+                    ->rule(fn (Get $get) => new NoCircularRedirect($get('from'), RedirectHelper::currentScope()))
                     ->rules(fn (Get $get) => self::typeOf($get) === Type::Match ? [new ValidGroupReferences($get('from'))] : [])
                     ->suffixAction(OpenAction::make()->visible(fn (Get $get) => self::typeOf($get) !== Type::Replace)),
             ]);
@@ -623,6 +624,7 @@ class RedirectResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
+            ->scopes(['forScope' => [RedirectHelper::currentScope()]])
             ->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);
@@ -663,6 +665,7 @@ class RedirectResource extends Resource
     public static function categoryOptions(): array
     {
         return Redirect::query()
+            ->forScope(RedirectHelper::currentScope())
             ->whereNotNull('category')
             ->where('category', '!=', '')
             ->distinct()
