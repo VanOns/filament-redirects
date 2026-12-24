@@ -74,7 +74,8 @@ Existing redirects keep `scope = null`, so after setup they belong to the main s
 - Reuse a helper the app already has, even one that reads `request()` instead of the `$request` passed in:
   `fn (): ?string => SiteScope::current()?->value`. Both are the same request, unless code calls `RedirectAction` with
   another one.
-- It runs on every request. Cache database lookups (`once()`, `Cache::remember()`).
+- It runs on every request, and several times per row in the panel's list. Put a database lookup in `once()` or
+  `Cache::remember()`, but only the lookup: the panel may set its tenant after the first call.
 - In queued jobs and commands there is no real request: return `null` there, never a guess.
 
 Examples:
@@ -82,11 +83,15 @@ Examples:
 ```php
 // Filament tenancy: tenant from the panel, or from the domain on the site
 RedirectHelper::resolveScopeUsing(function (Request $request): ?string {
-    return (Filament::getTenant() ?? Tenant::firstWhere('domain', $request->getHost()))?->slug;
+    $tenant = Filament::getTenant() ?? once(fn () => Tenant::firstWhere('domain', $request->getHost()));
+
+    return $tenant?->slug;
 });
 
 // A site per country, with the domains in the database
-RedirectHelper::resolveScopeUsing(fn (Request $request): ?string => Country::firstWhere('domain', $request->getHost())?->code);
+RedirectHelper::resolveScopeUsing(
+    fn (Request $request): ?string => once(fn () => Country::firstWhere('domain', $request->getHost())?->code)
+);
 ```
 
 ## Working with scoped redirects in code
